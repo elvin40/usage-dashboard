@@ -199,9 +199,17 @@ func runJS(_ body: String, _ out: String) throws -> [Item] {
         win.contentView = web; win.delegate = self; web.uiDelegate = self
         web.load(URLRequest(url: u)); win.center(); win.makeKeyAndOrderFront(nil)
     }
-    func windowWillClose(_ n: Notification) { done() }
+    var popups: [NSWindow] = []
+    func windowWillClose(_ n: Notification) {
+        if n.object as? NSWindow === win { popups.forEach { $0.close() }; done() }
+    }
+    // A real second window: Google sign-in sends its result back to the page that opened it
     func webView(_ w: WKWebView, createWebViewWith c: WKWebViewConfiguration, for a: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        w.load(a.request); return nil }
+        let v = WKWebView(frame: .init(x: 0, y: 0, width: 560, height: 680), configuration: c); v.uiDelegate = self
+        let p = NSWindow(contentRect: v.frame, styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        p.isReleasedWhenClosed = false; p.title = win.title; p.contentView = v; p.center(); p.makeKeyAndOrderFront(nil)
+        popups.append(p); return v }
+    func webViewDidClose(_ w: WKWebView) { if w !== web { w.window?.close() } }
 }
 
 struct Entry: Identifiable {
