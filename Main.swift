@@ -240,8 +240,9 @@ struct Value: View {
     let e: Entry, raw: Bool, size: CGFloat
     var body: some View {
         let p = e.value(raw).split(separator: " ", maxSplits: 1).map(String.init)
-        ViewThatFits(in: .horizontal) { // drop "of $100.00" when there is no room
+        ViewThatFits(in: .horizontal) { // no room: drop "left" first, then "of $100.00"
             row(p)
+            if p.last!.hasPrefix("of "), p.last!.hasSuffix(" left") { row([p[0], String(p.last!.dropLast(5))]) }
             row([p[0], p.last!.hasSuffix("left") ? "left" : ""])
             row([p[0]])
         }.help(e.i.detail)
