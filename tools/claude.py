@@ -5,14 +5,14 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 def when(s, now=None):
-    m = re.match(r"(?:(\w{3}) (\d+)(?:,? at |, ))?(\d+)(?::(\d+))?(am|pm) \((.+?)\)", s)
+    m = re.match(r"(?:(\w{3}) (\d+)(?:, (\d{4}))?(?:,? at |, ))?(\d+)(?::(\d+))?(am|pm) \((.+?)\)", s)
     if not m: return None
-    mon, day, hr, mi, ap, tz = m.groups()
+    mon, day, yr, hr, mi, ap, tz = m.groups()
     now = now or datetime.now(ZoneInfo(tz))
     t = now.replace(hour=int(hr) % 12 + 12 * (ap == "pm"), minute=int(mi or 0), second=0, microsecond=0)
     if mon:
-        t = t.replace(month=datetime.strptime(mon, "%b").month, day=int(day))
-        if t < now - timedelta(days=180): t = t.replace(year=t.year + 1)
+        t = t.replace(year=int(yr or t.year), month=datetime.strptime(mon, "%b").month, day=int(day))
+        if not yr and t < now - timedelta(days=180): t = t.replace(year=t.year + 1)
     elif t < now: t += timedelta(days=1)
     return t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -33,6 +33,7 @@ if "--test" in sys.argv:
     r = parse("Current session: 5% used · resets 1:30am (Asia/Shanghai)\n"
               "Current week (all models): 2% used · day 6 of 7 · resets Jan 2 at 6pm (Asia/Shanghai)", now)
     assert [x["ends"] for x in r] == ["2026-12-31T17:30:00Z", "2027-01-02T10:00:00Z"], r
+    assert when("Jan 3, 2027 at 6pm (Asia/Shanghai)", now) == "2027-01-03T10:00:00Z"
     print("ok"); sys.exit()
 p = subprocess.run(["claude", "--no-session-persistence", "-p", "/usage"], capture_output=True, text=True, stdin=subprocess.DEVNULL)
 r = parse(p.stdout)
