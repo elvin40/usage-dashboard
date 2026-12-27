@@ -23,6 +23,8 @@ struct Item: Codable { var label: String; var used: Double?; var detail: String;
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f.date(from: s) } } }
 struct Saved: Codable { var items: [Item] = []; var updated: Date? }
 struct Tool: Identifiable { let id: String, file: URL, name: String, link: URL?, urls: String?, cmd: String?, hours: Double, type: String, body: String }
+struct Status: Encodable { struct Service: Encodable { let id: String, name: String, type: String, link: URL?, hours: Double, updated: Date?, error: String?, items: [Item] }
+    let written: Date, services: [Service] } // for agents; the `usage` command reads it
 struct Fail: LocalizedError { let msg: String; var errorDescription: String? { msg } }
 let signinNeeded = "Sign in needed"
 
@@ -119,10 +121,16 @@ func runJS(_ body: String, _ out: String) throws -> [Item] {
     func refresh(force: Bool = false) { tools = loadTools(); for t in tools where !off.contains(t.id) {
         if !force, errors[t.id] == nil, let u = saved[t.id]?.updated, -u.timeIntervalSinceNow < t.hours * 3600 { continue }
         Task { await update(t) } } }
-    func toggle(_ t: Tool, _ on: Bool) { if on { off.remove(t.id); Task { await update(t) } } else { off.insert(t.id); errors[t.id] = nil } }
+    func toggle(_ t: Tool, _ on: Bool) { if on { off.remove(t.id); Task { await update(t) } } else { off.insert(t.id); errors[t.id] = nil; writeStatus() } }
+    func writeStatus() {
+        let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601; e.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        let on = tools.filter { !off.contains($0.id) }.map { Status.Service(id: $0.id, name: $0.name, type: $0.type, link: $0.link, hours: $0.hours,
+            updated: saved[$0.id]?.updated, error: errors[$0.id], items: saved[$0.id]?.items ?? []) }
+        try? e.encode(Status(written: .now, services: on)).write(to: root.appendingPathComponent("status.json"), options: .atomic)
+    }
     func update(_ t: Tool) async {
         guard busy.insert(t.id).inserted else { return }
-        defer { busy.remove(t.id) }
+        defer { busy.remove(t.id); writeStatus() }
         do {
             var items: [Item] = []
             if t.file.pathExtension == "py" {

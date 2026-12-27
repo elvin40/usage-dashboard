@@ -1,0 +1,53 @@
+#!/usr/bin/python3
+"""Print unused credits and usage limits from the Usage Dashboard app, soonest end first.
+
+usage [--type compute|tokens] [--service NAME] [--json]
+
+"stale" means: the last read failed, the data is old (is the app open?), or the reset time passed.
+"""
+import argparse, json, sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+STATUS = Path.home() / "Library/Application Support/Usage Dashboard/status.json"
+
+def date(s):
+    return datetime.fromisoformat(s.replace("Z", "+00:00")) if s else None
+
+def rows(status, now):
+    out = []
+    for s in status["services"]:
+        t = date(s.get("updated"))
+        # the app reads each service hourly, or every `hours`; one extra hour is slack
+        old = bool(s.get("error")) or t is None or (now - t).total_seconds() > (max(s["hours"], 1) + 1) * 3600
+        for i in s["items"] or [{}]:
+            end, used = date(i.get("ends")), i.get("used")
+            out.append(dict(service=s["name"], type=s["type"], label=i.get("label"), detail=i.get("detail"),
+                left_percent=None if used is None else round(max(0, min(100, 100 - used)), 1),
+                ends=i.get("ends"), expires=i.get("credit", False), applies_to=i.get("tile"), link=s.get("link"),
+                updated=s.get("updated"), stale=old or bool(end and end < now), error=s.get("error")))
+    return sorted(out, key=lambda r: date(r["ends"]) or datetime.max.replace(tzinfo=timezone.utc))
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--type", choices=["compute", "tokens"])
+    p.add_argument("--service", help="part of a service name, any case")
+    p.add_argument("--json", action="store_true")
+    a = p.parse_args()
+    try:
+        status = json.loads(STATUS.read_text())
+    except FileNotFoundError:
+        sys.exit("No status file. Open the Usage Dashboard app once.")
+    rs = [r for r in rows(status, datetime.now(timezone.utc))
+          if (not a.type or r["type"] == a.type) and (not a.service or a.service.lower() in r["service"].lower())]
+    if a.json:
+        print(json.dumps(rs, indent=1))
+        return
+    for r in rs:
+        end = date(r["ends"])
+        when = f'{"use by" if r["expires"] else "resets"} {end.astimezone():%Y-%m-%d %H:%M}' if end else "no end date"
+        note = f'STALE {" ".join((r["error"] or "").split())[:80]}'.strip() if r["stale"] else ""
+        print(f'{r["service"]:<13} {r["label"] or "no data":<22} {r["detail"] or "":<24} {when:<24} {note}'.rstrip())
+
+if __name__ == "__main__":
+    main()

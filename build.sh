@@ -3,7 +3,7 @@ set -e
 cd "$(dirname "$0")"
 A="Usage Dashboard.app/Contents"
 mkdir -p "$A/MacOS" "$A/Resources"
-cp AppIcon.icns "$A/Resources/"
+cp AppIcon.icns usage "$A/Resources/"
 rm -rf "$A/Resources/tools"; cp -Rp tools "$A/Resources/"
 cat > "$A/Info.plist" <<P
 <?xml version="1.0" encoding="UTF-8"?>

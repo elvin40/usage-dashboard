@@ -15,6 +15,9 @@ Open Services (the check mark or ! at the top right). Switch off the services th
 - ChatGPT, Codex, Gemini, Google Cloud: click Sign in. The app keeps its own login, separate from your browser.
 - Claude, Modal, Kaggle, Google Cloud, AWS: install and sign in to `claude`, `modal`, `kaggle`, `gcloud`, and `aws`. AWS also needs the `billing:GetCredits` permission.
 
+## Agents and scripts
+`./usage` prints the same data as a table, and `./usage --json` prints it for agents. The app must be open to keep it current. See [AGENTS.md](AGENTS.md).
+
 ## Add or change a service
 Each file in `tools/` is one service, in JavaScript or Python. The app copies these files to `~/Library/Application Support/Usage Dashboard/tools` and runs them from there. Services > Open tools folder shows that folder. A new file there becomes a new service.
 
