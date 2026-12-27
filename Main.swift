@@ -22,6 +22,23 @@ struct Item: Codable { var label: String; var used: Double?; var detail: String;
         let f = ISO8601DateFormatter(); if let d = f.date(from: s) { return d }
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f.date(from: s) } } }
 struct Saved: Codable { var items: [Item] = []; var updated: Date? }
+struct Closed: Encodable { let service: String, label: String, used: Double?, detail: String, ends: String, read: Date? }
+// The last reading of each limit whose reset passed; `new` still showing the same reset means the page is not updated yet
+func closed(_ id: String, _ old: Saved, _ new: [Item], _ now: Date = .now) -> [Closed] {
+    old.items.compactMap { i in
+        guard let e = i.end, e <= now, i.used != nil, !new.contains(where: { $0.label == i.label && $0.ends == i.ends }) else { return nil }
+        return Closed(service: id, label: i.label, used: i.used, detail: i.detail, ends: i.ends!, read: old.updated)
+    }
+}
+func record(_ rows: [Closed]) throws { // one JSON line per closed limit
+    guard !rows.isEmpty else { return }
+    let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601; e.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    let u = root.appendingPathComponent("history.jsonl")
+    if !FileManager.default.fileExists(atPath: u.path) { FileManager.default.createFile(atPath: u.path, contents: nil) }
+    let h = try FileHandle(forWritingTo: u); defer { try? h.close() }
+    try h.seekToEnd()
+    for r in rows { try h.write(contentsOf: e.encode(r) + Data("\n".utf8)) }
+}
 struct Tool: Identifiable { let id: String, file: URL, name: String, link: URL?, urls: String?, cmd: String?, hours: Double, type: String, body: String }
 struct Status: Encodable { struct Service: Encodable { let id: String, name: String, type: String, link: URL?, hours: Double, updated: Date?, error: String?, items: [Item] }
     let written: Date, services: [Service] } // for agents; the `usage` command reads it
@@ -160,6 +177,7 @@ func runJS(_ body: String, _ out: String) throws -> [Item] {
                 peaks[k] = m; items[n].used = m > 0 ? 100 * (1 - l / m) : 100
             }
             UserDefaults.standard.set(peaks, forKey: "peaks")
+            if let o = saved[t.id] { try record(closed(t.id, o, items)) }
             saved[t.id] = Saved(items: items, updated: .now); errors[t.id] = nil
             try JSONEncoder().encode(saved).write(to: cacheURL, options: .atomic)
         } catch { errors[t.id] = error.localizedDescription }

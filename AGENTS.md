@@ -13,6 +13,8 @@ The data is a snapshot, not a reservation. Check the service itself before you s
 
 The app writes `~/Library/Application Support/Usage Dashboard/status.json` after each read, only while it is open. Do not edit `status.json` or `cache.json`. Do not parse `cache.json`; its dates count from 2001.
 
+`history.jsonl` in the same folder has one line for each limit whose reset passed: `used` is the last reading before the reset, and `read` is when the app took it.
+
 ## Change the code
 - `Main.swift` is the app, `tools/` has one script per service (format: README), and `usage` is the command.
 - Check: `python3 test_usage.py`. Build: `./build.sh`.
